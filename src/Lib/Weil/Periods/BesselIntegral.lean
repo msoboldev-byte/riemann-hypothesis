@@ -492,7 +492,10 @@ lemma integral_besselMeasure_eq_of_mean {q : Type*} [Fintype q]
     translate_one zero_ne_one fun g r ↦ ?_
   -- Write `g = Y.inclX (pr g) * n` with `pr g` rational and `n` unipotent.
   let n : G E ε := (Y.inclX (pr g))⁻¹ * g
-  have n_mem : n ∈ Y.unipotent := by simpa [n] using inv_mem (unip_part g⁻¹)
+  have n_mem : n ∈ Y.unipotent := by
+    -- `unip_part g⁻¹` is `g⁻¹ * inclX (pr g⁻¹)⁻¹`; its inverse is `n`.
+    simpa only [n, map_inv, inv_inv, Subgroup.coe_inv, _root_.mul_inv_rev] using
+      inv_mem (unip_part g⁻¹)
   -- Here `g * (j r b * r) = Y.inclX (pr g) * (n * u b * Y.inclX (pr r))`.
   have value (b : q × X → 𝔸 E) : φ (g * (j r b * r)) = f (pr r) (b + row n) := by
     have h_factor : (g : Y.besselGroup) * (j r b * r) =
@@ -686,11 +689,38 @@ lemma exists_gradeOf_succ_isUnit_stringMap (k : ι')
   · simp [stringMap] at hk ⊢
     grind [Y.N_ne_zero_and_star_eq]
   · -- Up to the weight of `k`, column `a` of `w` is that of `stringMap`, whose only entry is in
-    -- row `k`.
+    -- row `k`. The rows off the string vanish, and so does every other string row.
     intro w hw m hm
-    simp [reindex_equiv Y.indexEquiv, reindex_equiv Y'.indexEquiv, stringMap, dotProduct]
-      at hk hw hm ⊢
-    grind [sum_eq_single k', sum_eq_zero]
+    let k : ι' := Y'.indexEquiv (Sum.inr k')
+    let a : ι := Y.indexEquiv (Sum.inr ⟨(k' : ℕ), by omega⟩)
+    have hs : 1 ≤ s := by have := k'.isLt; omega
+    have ha_pos : 0 < Y.gradeOf a := by
+      dsimp only [a]
+      rw [gradeOf_inr, Fin.val_mk]
+      have hk0 : 2 * (k' : ℤ) < ↑(s - 1) := by simpa [gradeOf_inr] using hk
+      rw [Nat.cast_sub hs] at hk0
+      simp only [Nat.cast_one] at hk0
+      linarith
+    have hk_lt : Y'.gradeOf k < Y.gradeOf a := by
+      dsimp only [a]
+      rw [gradeOf_inr, gradeOf_inr, Fin.val_mk]
+      simp only [Nat.cast_one, Nat.cast_sub hs]
+      linarith
+    change m ⬝ᵥ (fun l : ι' ↦ w l a) = m k * Y.stringMap Y' k a
+    rw [dotProduct, ← Y'.indexEquiv.sum_comp, Fintype.sum_sum_type]
+    have h_off : ∑ x : X', m (Y'.indexEquiv (Sum.inl x)) *
+        w (Y'.indexEquiv (Sum.inl x)) a = 0 := by
+      refine Finset.sum_eq_zero fun x _ ↦ ?_
+      rw [hw _ a ha_pos (by simp [gradeOf_inl, ha_pos])]
+      simp [stringMap, gradedBlocks, a, Matrix.submatrix_apply, fromBlocks_apply₁₂, map_zero]
+    rw [h_off, zero_add]
+    rw [Finset.sum_eq_single (a := k') (fun b _ hb ↦ ?_) (by simp)]
+    · rw [hw _ a ha_pos hk_lt]
+    · rcases le_or_gt (Y'.gradeOf (Y'.indexEquiv (Sum.inr b))) (Y'.gradeOf k) with hle | hgt
+      · rw [hw _ a ha_pos (hle.trans_lt hk_lt)]
+        simp [stringMap, gradedBlocks, a, Matrix.submatrix_apply, fromBlocks_apply₂₂,
+          Matrix.of_apply, map_zero, show (b : ℕ) ≠ k' from fun h ↦ hb (Fin.ext h)]
+      · simp [(hm _).resolve_left (not_le.mpr hgt)]
 
 omit [WeilData E] in
 /-- Let `w` be of type `New.Grading.AgreesWithStringMap` and let `γ` lie in `Y.besselGroup`. Then
